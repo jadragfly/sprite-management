@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>精灵图系统演示</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 960px;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        
+        canvas {
+            border: 3px solid #667eea;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto 20px;
+            background: #f0f0f0;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .info {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        
+        .info h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .info p {
+            color: #666;
+            line-height: 1.6;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 15px;
+        }
+        
+        .stat {
+            background: #e9ecef;
+            padding: 10px 20px;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>🎮 精灵图管理系统演示</h1>
+        
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        
+        <div class="controls">
+            <button onclick="playAnimation('idle')">待机</button>
+            <button onclick="playAnimation('walk')">行走</button>
+            <button onclick="playAnimation('jump')">跳跃</button>
+            <button onclick="playAnimation('attack')">攻击</button>
+            <button onclick="emitEffect('star')">星星特效</button>
+            <button onclick="emitEffect('explosion')">爆炸特效</button>
+            <button onclick="emitEffect('smoke')">烟雾特效</button>
+            <button onclick="emitEffect('spark')">火花特效</button>
+        </div>
+        
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">FPS</div>
+                <div class="stat-value" id="fps">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">粒子数</div>
+                <div class="stat-value" id="particles">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">当前动画</div>
+                <div class="stat-value" id="currentAnim">idle</div>
+            </div>
+        </div>
+        
+        <div class="info">
+            <h3>💡 使用说明</h3>
+            <p>
+                这是一个精灵图管理系统的演示。点击不同按钮可以切换动画和粒子效果。<br>
+                精灵图系统提供了完整的动画播放、资源加载和粒子效果功能，可以轻松集成到任何 HTML5 游戏中。
+            </p>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { SpriteAnimator, ParticleSystem, DEBUG_MODE } from '../src/sprite-system.js';
+        
+        // 启用调试模式
+        DEBUG_MODE = true;
+        
+        // 初始化
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 创建粒子系统
+        const particleSystem = new ParticleSystem(500);
+        
+        // 由于没有真实精灵图，我们创建一个占位符绘制器
+        class PlaceholderAnimator {
+            constructor() {
+                this.currentAnimation = 'idle';
+                this.currentFrame = 0;
+                this.frameTimer = 0;
+                this.frameSpeed = 150;
+                this.animations = {
+                    idle: { frames: 4, row: 0 },
+                    walk: { frames: 8, row: 1 },
+                    jump: { frames: 4, row: 2 },
+                    attack: { frames: 6, row: 3 }
+                };
+            }
+            
+            play(name) {
+                if (this.currentAnimation !== name) {
+                    this.currentAnimation = name;
+                    this.currentFrame = 0;
+                    this.frameTimer = 0;
+                }
+            }
+            
+            update(deltaTime) {
+                this.frameTimer += deltaTime;
+                
+                if (this.frameTimer >= this.frameSpeed) {
+                    const anim = this.animations[this.currentAnimation];
+                    this.currentFrame = (this.currentFrame + 1) % anim.frames;
+                    this.frameTimer = 0;
+                }
+            }
+            
+            render(ctx, x, y, scale = 2) {
+                const anim = this.animations[this.currentAnimation];
+                const w = 64 * scale;
+                const h = 64 * scale;
+                
+                // 绘制角色
+                ctx.fillStyle = '#667eea';
+                ctx.beginPath();
+                ctx.ellipse(x + w/2, y + h * 0.6, w * 0.35, h * 0.35, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 头部
+                ctx.fillStyle = '#764ba2';
+                ctx.beginPath();
+                ctx.ellipse(x + w/2, y + h * 0.25, w * 0.3, h * 0.25, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 眼睛
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.4, y + h * 0.22, 6, 0, Math.PI * 2);
+                ctx.arc(x + w * 0.6, y + h * 0.22, 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.4, y + h * 0.23, 3, 0, Math.PI * 2);
+                ctx.arc(x + w * 0.6, y + h * 0.23, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 动画指示器
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(x, y - 30, 80, 25);
+                ctx.fillStyle = 'white';
+                ctx.font = '12px Arial';
+                ctx.fillText(`${this.currentAnimation} ${this.currentFrame}`, x + 5, y - 12);
+            }
+        }
+        
+        const animator = new PlaceholderAnimator();
+        
+        // 播放动画
+        window.playAnimation = function(name) {
+            animator.play(name);
+            document.getElementById('currentAnim').textContent = name;
+        };
+        
+        // 发射粒子效果
+        window.emitEffect = function(type) {
+            const x = canvas.width / 2;
+            const y = canvas.height / 2;
+            
+            switch(type) {
+                case 'star':
+                    particleSystem.emitStarBurst(x, y, 15);
+                    break;
+                case 'explosion':
+                    particleSystem.emitExplosion(x, y, 25);
+                    break;
+                case 'smoke':
+                    particleSystem.emitSmoke(x, y, 8);
+                    break;
+                case 'spark':
+                    particleSystem.emitSparks(x, y, 20);
+                    break;
+            }
+        };
+        
+        // 鼠标点击发射粒子
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            particleSystem.emitStarBurst(x, y, 10);
+        });
+        
+        // 游戏循环
+        let lastTime = 0;
+        let fps = 0;
+        let frameCount = 0;
+        let fpsTime = 0;
+        
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTime;
+            lastTime = timestamp;
+            
+            // FPS 计算
+            frameCount++;
+            fpsTime += deltaTime;
+            if (fpsTime >= 1000) {
+                fps = frameCount;
+                frameCount = 0;
+                fpsTime = 0;
+                document.getElementById('fps').textContent = fps;
+            }
+            
+            // 清空画布
+            ctx.fillStyle = '#f0f0f0';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制网格
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+            
+            // 更新和渲染粒子
+            particleSystem.update(deltaTime);
+            particleSystem.render(ctx);
+            
+            // 渲染角色
+            animator.update(deltaTime);
+            animator.render(ctx, canvas.width / 2 - 64, canvas.height / 2 - 64, 2);
+            
+            // 更新粒子数显示
+            document.getElementById('particles').textContent = particleSystem.getAliveCount();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 启动游戏循环
+        requestAnimationFrame(gameLoop);
+        
+        console.log('精灵图系统演示已启动！');
+        console.log('点击画布任意位置发射星星粒子');
+    </script>
+</body>
+</html>

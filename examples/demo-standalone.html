@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>精灵图系统演示</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 960px;
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        
+        canvas {
+            border: 3px solid #667eea;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto 20px;
+            background: #f0f0f0;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .info {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        
+        .info h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .info p {
+            color: #666;
+            line-height: 1.6;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 15px;
+        }
+        
+        .stat {
+            background: #e9ecef;
+            padding: 10px 20px;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>🎮 精灵图管理系统演示</h1>
+        
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        
+        <div class="controls">
+            <button onclick="playAnimation('idle')">待机</button>
+            <button onclick="playAnimation('walk')">行走</button>
+            <button onclick="playAnimation('jump')">跳跃</button>
+            <button onclick="playAnimation('attack')">攻击</button>
+            <button onclick="emitEffect('star')">星星特效</button>
+            <button onclick="emitEffect('explosion')">爆炸特效</button>
+            <button onclick="emitEffect('smoke')">烟雾特效</button>
+            <button onclick="emitEffect('spark')">火花特效</button>
+        </div>
+        
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">FPS</div>
+                <div class="stat-value" id="fps">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">粒子数</div>
+                <div class="stat-value" id="particles">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">当前动画</div>
+                <div class="stat-value" id="currentAnim">idle</div>
+            </div>
+        </div>
+        
+        <div class="info">
+            <h3>💡 使用说明</h3>
+            <p>
+                这是一个精灵图管理系统的演示。点击不同按钮可以切换动画和粒子效果。<br>
+                点击画布可以发射星星粒子。<br>
+                <strong>注意</strong>：此演示使用纯 JavaScript 实现，不依赖外部文件。
+            </p>
+        </div>
+    </div>
+    
+    <script>
+        // ========================================
+        // 精灵图动画器（内联版本）
+        // ========================================
+        
+        class SpriteAnimator {
+            constructor(spriteSheetPath, config = {}) {
+                this.sheet = new Image();
+                this.sheet.src = spriteSheetPath;
+                this.loaded = false;
+                
+                this.sheet.onload = () => {
+                    this.loaded = true;
+                    console.log('精灵图加载完成:', spriteSheetPath);
+                };
+                
+                this.sheet.onerror = () => {
+                    console.error('精灵图加载失败:', spriteSheetPath);
+                };
+                
+                this.frameWidth = config.frameWidth || 64;
+                this.frameHeight = config.frameHeight || 64;
+                this.columns = config.columns || 8;
+                
+                this.animations = {};
+                this.currentAnimation = null;
+                this.currentFrame = 0;
+                this.frameTimer = 0;
+                this.frameSpeed = config.frameSpeed || 150;
+            }
+            
+            addAnimation(name, config) {
+                this.animations[name] = {
+                    row: config.row || 0,
+                    startFrame: config.startFrame || 0,
+                    endFrame: config.endFrame || (this.columns - 1),
+                    loop: config.loop !== false
+                };
+            }
+            
+            play(name) {
+                if (this.currentAnimation !== name && this.animations[name]) {
+                    this.currentAnimation = name;
+                    this.currentFrame = this.animations[name].startFrame;
+                    this.frameTimer = 0;
+                }
+            }
+            
+            update(deltaTime) {
+                if (!this.currentAnimation) return;
+                
+                this.frameTimer += deltaTime;
+                
+                if (this.frameTimer >= this.frameSpeed) {
+                    const anim = this.animations[this.currentAnimation];
+                    
+                    this.currentFrame++;
+                    
+                    if (this.currentFrame > anim.endFrame) {
+                        if (anim.loop) {
+                            this.currentFrame = anim.startFrame;
+                        } else {
+                            this.currentFrame = anim.endFrame;
+                        }
+                    }
+                    
+                    this.frameTimer = 0;
+                }
+            }
+            
+            render(ctx, x, y, scale = 1, mirror = false) {
+                if (!this.currentAnimation || !this.loaded) return;
+                
+                const anim = this.animations[this.currentAnimation];
+                const frameX = this.currentFrame * this.frameWidth;
+                const frameY = anim.row * this.frameHeight;
+                
+                ctx.save();
+                
+                if (mirror) {
+                    ctx.translate(x + this.frameWidth * scale / 2, 0);
+                    ctx.scale(-1, 1);
+                    ctx.translate(-(x + this.frameWidth * scale / 2), 0);
+                }
+                
+                ctx.drawImage(
+                    this.sheet,
+                    frameX, frameY,
+                    this.frameWidth, this.frameHeight,
+                    x, y,
+                    this.frameWidth * scale,
+                    this.frameHeight * scale
+                );
+                
+                ctx.restore();
+            }
+        }
+        
+        // ========================================
+        // 粒子系统（内联版本）
+        // ========================================
+        
+        class Particle {
+            constructor(x, y, config) {
+                this.x = x;
+                this.y = y;
+                this.vx = config.vx || 0;
+                this.vy = config.vy || 0;
+                this.size = config.size || 5;
+                this.color = config.color || '#FFD700';
+                this.life = config.life || 1;
+                this.maxLife = this.life;
+                this.gravity = config.gravity || 0;
+                this.alpha = 1;
+                this.decay = config.decay || 0.02;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.2;
+            }
+            
+            update(deltaTime) {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += this.gravity;
+                this.life -= this.decay;
+                this.alpha = Math.max(0, this.life / this.maxLife);
+                this.rotation += this.rotationSpeed;
+            }
+            
+            render(ctx) {
+                if (this.life <= 0) return;
+                
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            }
+            
+            isAlive() {
+                return this.life > 0;
+            }
+        }
+        
+        class ParticleSystem {
+            constructor(maxParticles = 1000) {
+                this.particles = [];
+                this.maxParticles = maxParticles;
+                this.paused = false;
+            }
+            
+            randomRange(min, max) {
+                return min + Math.random() * (max - min);
+            }
+            
+            emit(options) {
+                const count = options.count || 10;
+                const config = options.config || {};
+                
+                for (let i = 0; i < count; i++) {
+                    if (this.particles.length >= this.maxParticles) break;
+                    
+                    const angle = config.spread ? 
+                        Math.random() * config.spread - config.spread / 2 :
+                        Math.random() * Math.PI * 2;
+                    
+                    const speed = this.randomRange(config.speed?.min || 1, config.speed?.max || 3);
+                    
+                    const particle = new Particle(options.x, options.y, {
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - (config.upwardBias || 0),
+                        size: this.randomRange(config.size?.min || 3, config.size?.max || 6),
+                        color: config.color || '#FFD700',
+                        life: this.randomRange(config.life?.min || 0.5, config.life?.max || 1),
+                        gravity: config.gravity || 0,
+                        decay: config.decay || 0.02
+                    });
+                    
+                    this.particles.push(particle);
+                }
+            }
+            
+            emitStarBurst(x, y, count = 10) {
+                this.emit({
+                    x, y,
+                    count,
+                    config: {
+                        speed: { min: 2, max: 5 },
+                        size: { min: 3, max: 6 },
+                        life: { min: 0.5, max: 1 },
+                        color: '#FFD700',
+                        gravity: 0.1,
+                        decay: 0.02
+                    }
+                });
+            }
+            
+            emitExplosion(x, y, count = 20) {
+                this.emit({
+                    x, y,
+                    count,
+                    config: {
+                        speed: { min: 3, max: 8 },
+                        size: { min: 5, max: 10 },
+                        life: { min: 0.3, max: 0.8 },
+                        color: '#FF4500',
+                        gravity: 0.2,
+                        decay: 0.03
+                    }
+                });
+            }
+            
+            emitSmoke(x, y, count = 5) {
+                this.emit({
+                    x, y,
+                    count,
+                    config: {
+                        speed: { min: 0.5, max: 1.5 },
+                        size: { min: 8, max: 15 },
+                        life: { min: 1, max: 2 },
+                        color: '#808080',
+                        gravity: -0.05,
+                        decay: 0.01
+                    }
+                });
+            }
+            
+            emitSparks(x, y, count = 15) {
+                this.emit({
+                    x, y,
+                    count,
+                    config: {
+                        speed: { min: 2, max: 6 },
+                        size: { min: 2, max: 4 },
+                        life: { min: 0.3, max: 0.6 },
+                        color: '#FFFF00',
+                        gravity: 0.15,
+                        decay: 0.04
+                    }
+                });
+            }
+            
+            update(deltaTime) {
+                if (this.paused) return;
+                
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    this.particles[i].update(deltaTime);
+                    
+                    if (!this.particles[i].isAlive()) {
+                        this.particles.splice(i, 1);
+                    }
+                }
+            }
+            
+            render(ctx) {
+                for (const particle of this.particles) {
+                    particle.render(ctx);
+                }
+            }
+            
+            getAliveCount() {
+                return this.particles.length;
+            }
+        }
+        
+        // ========================================
+        // 占位符角色绘制器
+        // ========================================
+        
+        class PlaceholderAnimator {
+            constructor() {
+                this.currentAnimation = 'idle';
+                this.currentFrame = 0;
+                this.frameTimer = 0;
+                this.frameSpeed = 150;
+                this.animations = {
+                    idle: { frames: 4, row: 0 },
+                    walk: { frames: 8, row: 1 },
+                    jump: { frames: 4, row: 2 },
+                    attack: { frames: 6, row: 3 }
+                };
+            }
+            
+            play(name) {
+                if (this.currentAnimation !== name) {
+                    this.currentAnimation = name;
+                    this.currentFrame = 0;
+                    this.frameTimer = 0;
+                }
+            }
+            
+            update(deltaTime) {
+                this.frameTimer += deltaTime;
+                
+                if (this.frameTimer >= this.frameSpeed) {
+                    const anim = this.animations[this.currentAnimation];
+                    this.currentFrame = (this.currentFrame + 1) % anim.frames;
+                    this.frameTimer = 0;
+                }
+            }
+            
+            render(ctx, x, y, scale = 2) {
+                const anim = this.animations[this.currentAnimation];
+                const w = 64 * scale;
+                const h = 64 * scale;
+                
+                // 身体
+                const bounce = Math.sin(Date.now() * 0.005) * 3;
+                const legOffset = this.currentAnimation === 'walk' ? Math.sin(Date.now() * 0.01) * 8 : 0;
+                
+                ctx.fillStyle = '#667eea';
+                ctx.beginPath();
+                ctx.ellipse(x + w/2, y + h * 0.6 + bounce, w * 0.35, h * 0.35, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 头部
+                ctx.fillStyle = '#764ba2';
+                ctx.beginPath();
+                ctx.ellipse(x + w/2, y + h * 0.25 + bounce, w * 0.3, h * 0.25, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 耳朵
+                ctx.fillStyle = '#764ba2';
+                ctx.beginPath();
+                ctx.moveTo(x + w * 0.25, y + h * 0.15 + bounce);
+                ctx.lineTo(x + w * 0.15, y + h * 0.0 + bounce);
+                ctx.lineTo(x + w * 0.35, y + h * 0.12 + bounce);
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.moveTo(x + w * 0.75, y + h * 0.15 + bounce);
+                ctx.lineTo(x + w * 0.85, y + h * 0.0 + bounce);
+                ctx.lineTo(x + w * 0.65, y + h * 0.12 + bounce);
+                ctx.fill();
+                
+                // 眼睛
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.4, y + h * 0.22 + bounce, 6, 0, Math.PI * 2);
+                ctx.arc(x + w * 0.6, y + h * 0.22 + bounce, 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.4, y + h * 0.23 + bounce, 3, 0, Math.PI * 2);
+                ctx.arc(x + w * 0.6, y + h * 0.23 + bounce, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 鼻子
+                ctx.fillStyle = '#ff69b4';
+                ctx.beginPath();
+                ctx.ellipse(x + w * 0.5, y + h * 0.32 + bounce, 4, 3, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 腿
+                ctx.fillStyle = '#667eea';
+                ctx.beginPath();
+                ctx.ellipse(x + w * 0.3, y + h * 0.85 + legOffset, 8, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(x + w * 0.7, y + h * 0.85 - legOffset, 8, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 动画指示器
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(x, y - 30, 100, 25);
+                ctx.fillStyle = 'white';
+                ctx.font = '12px Arial';
+                ctx.fillText(`${this.currentAnimation} [${this.currentFrame}]`, x + 5, y - 12);
+            }
+        }
+        
+        // ========================================
+        // 初始化
+        // ========================================
+        
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const particleSystem = new ParticleSystem(500);
+        const animator = new PlaceholderAnimator();
+        
+        window.playAnimation = function(name) {
+            animator.play(name);
+            document.getElementById('currentAnim').textContent = name;
+        };
+        
+        window.emitEffect = function(type) {
+            const x = canvas.width / 2;
+            const y = canvas.height / 2;
+            
+            switch(type) {
+                case 'star':
+                    particleSystem.emitStarBurst(x, y, 15);
+                    break;
+                case 'explosion':
+                    particleSystem.emitExplosion(x, y, 25);
+                    break;
+                case 'smoke':
+                    particleSystem.emitSmoke(x, y, 8);
+                    break;
+                case 'spark':
+                    particleSystem.emitSparks(x, y, 20);
+                    break;
+            }
+        };
+        
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            particleSystem.emitStarBurst(x, y, 10);
+        });
+        
+        let lastTime = 0;
+        let fps = 0;
+        let frameCount = 0;
+        let fpsTime = 0;
+        
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTime;
+            lastTime = timestamp;
+            
+            frameCount++;
+            fpsTime += deltaTime;
+            if (fpsTime >= 1000) {
+                fps = frameCount;
+                frameCount = 0;
+                fpsTime = 0;
+                document.getElementById('fps').textContent = fps;
+            }
+            
+            ctx.fillStyle = '#f0f0f0';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+            
+            particleSystem.update(deltaTime);
+            particleSystem.render(ctx);
+            
+            animator.update(deltaTime);
+            animator.render(ctx, canvas.width / 2 - 64, canvas.height / 2 - 64, 2);
+            
+            document.getElementById('particles').textContent = particleSystem.getAliveCount();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        requestAnimationFrame(gameLoop);
+        
+        console.log('精灵图系统演示已启动！');
+        console.log('点击画布任意位置发射星星粒子');
+    </script>
+</body>
+</html>
